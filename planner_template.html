@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Satisfactory Planner</title>
+<style>
+  :root {
+    --bg: #f4f1ec; --panel: #ffffff; --panel-2: #f8f6f2; --line: #e2ddd4; --hover: #f1ede6;
+    --text: #1f1d1a; --muted: #6d675e; --accent: #d9731f; --accent-soft: #fbe7d4; --on-accent: #fff;
+    --fluid: #2a7fb8; --by: #8a5cc2; --alt: #b8860b; --raw: #3c8c5a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #17181a; --panel: #212326; --panel-2: #1b1d20; --line: #33363b; --hover: #2a2d31;
+      --text: #ecebe8; --muted: #9c9a94; --accent: #f59a4a; --accent-soft: #3a2a1c; --on-accent: #1a1208;
+      --fluid: #5fb0e6; --by: #b48ce6; --alt: #e0b54a; --raw: #6cc28c;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #17181a; --panel: #212326; --panel-2: #1b1d20; --line: #33363b; --hover: #2a2d31;
+    --text: #ecebe8; --muted: #9c9a94; --accent: #f59a4a; --accent-soft: #3a2a1c; --on-accent: #1a1208;
+    --fluid: #5fb0e6; --by: #b48ce6; --alt: #e0b54a; --raw: #6cc28c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14.5px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: inherit; text-decoration: none; }
+  button, input, select { font: inherit; color: inherit; }
+  .num { font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 20px;
+    max-width: 1500px; margin: 0 auto; padding: 20px 16px 60px; align-items: start; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  h1 { font-size: 20px; margin: 0; }
+  h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+    margin: 0 0 10px; font-weight: 600; }
+  section { margin-bottom: 18px; }
+  .pad { padding: 14px 16px; }
+
+  .btn { border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px;
+    padding: 6px 12px; cursor: pointer; }
+  .btn:hover { background: var(--hover); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.small { padding: 3px 9px; font-size: 13px; }
+  .icon-btn { border: 0; background: none; cursor: pointer; color: var(--muted); padding: 4px 6px; border-radius: 6px; }
+  .icon-btn:hover { background: var(--hover); color: var(--text); }
+
+  /* Targets */
+  .targets { display: flex; flex-direction: column; gap: 8px; }
+  .target { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .picker { display: flex; align-items: center; gap: 8px; min-width: 240px; flex: 1;
+    border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px; padding: 4px 10px 4px 4px; cursor: pointer; text-align: left; }
+  .picker img { width: 32px; height: 32px; }
+  .rate-in { width: 110px; border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px; padding: 7px 10px; text-align: right; }
+  .settings { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .settings select { border: 1px solid var(--line); background: var(--panel-2); border-radius: 6px; padding: 3px 6px; }
+
+  /* Summary */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .stat b { display: block; font-size: 20px; }
+  .stat span { font-size: 12px; color: var(--muted); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+  .tile { display: flex; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 7px 10px; }
+  a.tile:hover { border-color: var(--accent); }
+  .tile img { width: 36px; height: 36px; flex: none; }
+  .tile .t { font-weight: 600; }
+  .tile .s { font-size: 12px; color: var(--muted); }
+
+  .tabs { display: flex; gap: 4px; margin-bottom: 10px; align-items: center; flex-wrap: wrap; }
+  .tab { border: 0; background: none; padding: 6px 12px; border-radius: 8px; cursor: pointer; color: var(--muted); font-weight: 600; }
+  .tab[aria-selected="true"] { background: var(--panel); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+  .tabs .spacer { flex: 1; }
+
+  /* Tree */
+  .tree { padding: 6px 4px; overflow-x: auto; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 0; border-radius: 6px; min-height: 42px; }
+  .row:hover { background: var(--hover); }
+  .caret { width: 24px; height: 24px; flex: none; border: 0; background: none; cursor: pointer; color: var(--muted);
+    border-radius: 5px; display: grid; place-items: center; transition: transform .12s; }
+  .caret:hover { background: var(--line); color: var(--text); }
+  .caret.open { transform: rotate(90deg); }
+  .caret.leaf { visibility: hidden; }
+  .row img.ii { width: 30px; height: 30px; flex: none; }
+  .row .nm { font-weight: 600; }
+  .row a.nm:hover { color: var(--accent); text-decoration: underline; }
+  .row .rt { color: var(--accent); font-weight: 600; white-space: nowrap; }
+  .row .mach { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .row .mach img { width: 20px; height: 20px; }
+  .row .info { flex: 1; min-width: 0; }
+  .row .l1 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .row .l2 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 1px; }
+  .row .l2:empty { display: none; }
+  .row select { max-width: 260px; border: 1px solid var(--line); background: var(--panel-2); border-radius: 6px; padding: 2px 4px; font-size: 12.5px; }
+  .children { margin-left: 22px; border-left: 1px dashed var(--line); padding-left: 6px; }
+  .tag { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+  .tag.raw { color: var(--raw); }
+  .tag.alt { color: var(--alt); }
+  .tag.by { color: var(--by); }
+  .tag.loop { color: var(--muted); }
+  .byline { font-size: 12px; color: var(--by); margin-left: 4px; }
+  .per { font-size: 12.5px; color: var(--muted); }
+
+  /* List */
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  td img { width: 28px; height: 28px; vertical-align: middle; }
+  td .cell { display: flex; align-items: center; gap: 8px; }
+  td.r, th.r { text-align: right; }
+  tr:hover td { background: var(--hover); }
+
+  /* Item details */
+  .side { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
+  .fiche-head { display: flex; gap: 14px; align-items: center; padding: 16px; border-bottom: 1px solid var(--line); }
+  .fiche-head img { width: 64px; height: 64px; }
+  .fiche-head .nm { font-size: 18px; font-weight: 700; }
+  .fiche-nav { display: flex; gap: 6px; padding: 10px 16px 0; }
+  .recipe { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+  .recipe.chosen { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .recipe-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .recipe-h .nm { font-weight: 650; flex: 1; }
+  .recipe-b { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .recipe-b img { width: 22px; height: 22px; }
+  .arrow { color: var(--muted); margin: 0 2px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; background: var(--panel-2); border: 1px solid var(--line);
+    border-radius: 999px; padding: 2px 9px 2px 3px; font-size: 12.5px; }
+  a.chip:hover { border-color: var(--accent); color: var(--accent); }
+  .chip img { width: 22px; height: 22px; }
+  .chip.fluid { border-color: color-mix(in srgb, var(--fluid) 50%, var(--line)); }
+  .empty { padding: 30px 16px; text-align: center; color: var(--muted); }
+
+  /* Item picker */
+  dialog { border: 1px solid var(--line); border-radius: 14px; padding: 0; background: var(--panel); color: var(--text);
+    width: min(720px, calc(100vw - 32px)); max-height: min(80vh, 760px); }
+  dialog::backdrop { background: rgb(0 0 0 / .35); }
+  .dlg-head { padding: 14px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; }
+  .dlg-head input { flex: 1; border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px; padding: 8px 12px; }
+  .dlg-body { padding: 8px 14px 16px; overflow: auto; max-height: calc(min(80vh, 760px) - 70px); }
+  .dlg-cat { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 12px 0 6px; }
+  .dlg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }
+  .dlg-item { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; border: 0; background: none; cursor: pointer; text-align: left; font-size: 13px; }
+  .dlg-item:hover, .dlg-item:focus-visible { background: var(--hover); outline: none; }
+  .dlg-item img { width: 30px; height: 30px; flex: none; }
+
+  @media (max-width: 980px) {
+    .layout { grid-template-columns: 1fr; }
+    .side { position: fixed; inset: auto 0 0 0; max-height: 75vh; border-radius: 14px 14px 0 0; z-index: 5;
+      box-shadow: 0 -8px 30px rgb(0 0 0 / .25); display: none; }
+    body.fiche-open .side { display: block; }
+  }
+  @media (max-width: 560px) {
+    .row .mach .bn { display: none; }
+    .row select { max-width: 130px; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <main>
+    <section class="panel pad">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+        <h1 style="flex:1">Production planner</h1>
+        <span class="muted" style="font-size:12px" id="branch"></span>
+      </div>
+      <div class="targets" id="targets"></div>
+      <div style="margin-top:10px"><button class="btn small" id="add-target">+ Add an item</button></div>
+      <div class="settings">
+        <label>Amount <select id="mode">
+          <option value="total">in total</option><option value="rate">per minute</option></select></label>
+        <label id="minutes-wrap">made in <input id="minutes" class="num" type="number" min="1" step="any"
+          style="width:70px;border:1px solid var(--line);background:var(--panel-2);border-radius:6px;padding:3px 6px;text-align:right"> min</label>
+        <label>Miners <select id="miner">
+          <option value="Build_MinerMk1_C">Miner Mk.1</option>
+          <option value="Build_MinerMk2_C">Miner Mk.2</option>
+          <option value="Build_MinerMk3_C">Miner Mk.3</option></select></label>
+        <label>Node purity <select id="purity">
+          <option value="0.5">Impure</option><option value="1">Normal</option><option value="2">Pure</option></select></label>
+        <button class="btn small" id="reset-recipes">Default recipes</button>
+      </div>
+    </section>
+
+    <section class="stats" id="stats"></section>
+
+    <section>
+      <h2>Raw resources</h2>
+      <div class="tiles" id="raw"></div>
+    </section>
+
+    <section>
+      <h2>Buildings to build</h2>
+      <div class="tiles" id="buildings"></div>
+    </section>
+
+    <section id="byp-sec">
+      <h2>Byproducts (surplus)</h2>
+      <div class="tiles" id="byp"></div>
+    </section>
+
+    <section>
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" data-tab="tree">Dependency tree</button>
+        <button class="tab" role="tab" data-tab="list">List by product</button>
+        <span class="spacer"></span>
+        <span id="tree-tools"><button class="btn small" id="expand-all">Expand all</button>
+        <button class="btn small" id="collapse-all">Collapse all</button></span>
+      </div>
+      <div class="panel" id="view"></div>
+    </section>
+  </main>
+
+  <aside class="side panel" id="side"></aside>
+</div>
+
+<dialog id="dlg">
+  <div class="dlg-head"><input id="dlg-q" placeholder="Search for an item…" autocomplete="off">
+    <button class="btn" id="dlg-close">Close</button></div>
+  <div class="dlg-body" id="dlg-body"></div>
+</dialog>
+
+<script src="planner-data.js"></script>
+<script>
+const D = /*__DATA__*/null ?? window.PLAN_DATA;
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const icon = i => D.icons[i];
+const item = id => D.items[id] || { n: id, c: "special", i: 0, f: 0 };
+const fmt = v => {
+  const a = Math.abs(v);
+  return v.toLocaleString("en-US", { maximumFractionDigits: a >= 100 ? 0 : a >= 10 ? 1 : 2 });
+};
+// Recipes store fluids in liters; we display m³.
+const unit = id => item(id).f ? 1000 : 1;
+const sig = v => v.toLocaleString("en-US", { maximumSignificantDigits: 4 });
+const amount = (id, perMin) => fmt(perMin) + (item(id).f ? " m³" : "");
+// In "total" mode, a rate is turned into an amount over the chosen duration.
+const qty = (id, perMin) => S.mode === "total" ? amount(id, perMin * S.minutes) : amount(id, perMin) + "/min";
+const targetRate = t => S.mode === "total" ? t.rate / S.minutes : t.rate;
+
+// ---------- Recipe index ----------
+const producers = {}, consumers = {};
+for (const [rid, r] of Object.entries(D.recipes)) {
+  for (const [o] of r.o) (producers[o] ??= []).push(rid);
+  for (const [i] of r.i) (consumers[i] ??= []).push(rid);
+}
+const perMin = (rid, id, list) => {
+  const r = D.recipes[rid];
+  const e = r[list].find(x => x[0] === id);
+  return e ? e[1] * 60 / r.t / unit(id) : 0;
+};
+const isRawItem = id => !!D.extract[id];
+
+function defaultRecipe(id) {
+  if (isRawItem(id)) return "raw";
+  const c = producers[id];
+  if (!c) return "raw";
+  const score = rid => {
+    const r = D.recipes[rid];
+    let s = 0;
+    if (r.a) s += 10;
+    if (r.b === "Build_Packager_C") s += 20;
+    if (r.b === "Build_Converter_C") s += 5;
+    if (r.o[0][0] !== id) s += 3;
+    if (r.i.some(x => x[0] === id)) s += 50;
+    if (r.n !== item(id).n) s += 1;
+    return s;
+  };
+  return [...c].sort((a, b) => score(a) - score(b))[0];
+}
+
+// ---------- State (saved in the browser) ----------
+const DEFAULT_STATE = { targets: [{ id: "Desc_SpaceElevatorPart_10_C", rate: 1000 }], choice: {},
+  miner: "Build_MinerMk3_C", purity: 1, tab: "tree", mode: "total", minutes: 60 };
+let S;
+try { S = { ...DEFAULT_STATE, ...JSON.parse(localStorage.getItem("sf-planner") || "{}") }; } catch { S = { ...DEFAULT_STATE }; }
+const save = () => { try { localStorage.setItem("sf-planner", JSON.stringify(S)); } catch {} };
+const recipeFor = id => S.choice[id] ?? defaultRecipe(id);
+let open = new Set(["0"]);
+
+// ---------- Extraction ----------
+function extractor(id) {
+  const kinds = D.extract[id] || [];
+  if (kinds.some(k => k.startsWith("Build_Miner"))) {
+    const base = { Build_MinerMk1_C: 60, Build_MinerMk2_C: 120, Build_MinerMk3_C: 240 }[S.miner];
+    return { b: S.miner, rate: base * S.purity };
+  }
+  if (kinds.includes("Build_OilPump_C")) return { b: "Build_OilPump_C", rate: 120 * S.purity };
+  if (kinds.includes("Build_WaterPump_C")) return { b: "Build_WaterPump_C", rate: 120 };
+  return { b: kinds[0] || null, rate: null }; // resource well: rate depends on its satellites
+}
+const powerOf = (b, rid) => (rid && D.recipes[rid]?.p) ?? D.buildings[b]?.p ?? 0;
+
+// ---------- Tree computation ----------
+function build(id, rate, path) {
+  const rid = recipeFor(id);
+  const node = { id, rate, kids: [], byp: [] };
+  if (path.includes(id)) { node.loop = true; return node; }
+  if (rid === "raw" || !D.recipes[rid]) {
+    node.raw = true;
+    const ex = extractor(id);
+    node.b = ex.b;
+    node.count = ex.rate ? rate / ex.rate : null;
+    node.power = node.count ? node.count * powerOf(ex.b) : 0;
+    return node;
+  }
+  const r = D.recipes[rid];
+  const out = perMin(rid, id, "o");
+  node.rid = rid; node.b = r.b;
+  node.count = rate / out;
+  node.power = node.count * powerOf(r.b, rid);
+  for (const [o] of r.o) if (o !== id) node.byp.push({ id: o, rate: perMin(rid, o, "o") * node.count });
+  for (const [i] of r.i) {
+    const kid = build(i, perMin(rid, i, "i") * node.count, [...path, id]);
+    kid.per = perMin(rid, i, "i") / out; // amount needed for 1 unit of the parent
+    kid.parent = node;
+    node.kids.push(kid);
+  }
+  return node;
+}
+
+function computePlan() {
+  const roots = S.targets.filter(t => t.id && t.rate > 0).map(t => build(t.id, targetRate(t), []));
+  const raw = {}, bld = {}, byp = {}, lines = {};
+  let power = 0;
+  const walk = n => {
+    power += n.power || 0;
+    if (n.b && n.count) {
+      const x = bld[n.b] ??= { count: 0, power: 0 };
+      x.count += n.count; x.power += n.power || 0;
+    }
+    if (n.raw || n.loop) {
+      const x = raw[n.id] ??= { rate: 0, count: 0, b: n.b, loop: n.loop };
+      x.rate += n.rate; x.count += n.count || 0;
+    } else {
+      const key = n.id + "|" + n.rid;
+      const x = lines[key] ??= { id: n.id, rid: n.rid, b: n.b, rate: 0, count: 0, power: 0 };
+      x.rate += n.rate; x.count += n.count; x.power += n.power;
+    }
+    for (const b of n.byp) byp[b.id] = (byp[b.id] || 0) + b.rate;
+    n.kids.forEach(walk);
+  };
+  roots.forEach(walk);
+  return { roots, raw, bld, byp, lines, power };
+}
+
+// ---------- Rendering ----------
+const chip = (id, rate) => `<a class="chip ${item(id).f ? "fluid" : ""}" href="#item=${id}"><img src="${icon(item(id).i)}" alt="">${esc(item(id).n)}${rate != null ? ` <b class="num">${amount(id, rate)}</b>` : ""}</a>`;
+const machines = (b, count) => b && D.buildings[b]
+  ? `<span class="mach num"><img src="${icon(D.buildings[b].i)}" alt=""><b>${count != null ? fmt(count) : "?"}</b>&nbsp;×&nbsp;<span class="bn">${esc(D.buildings[b].n)}</span></span>` : "";
+
+function recipeSelect(id) {
+  const opts = producers[id] || [];
+  if (opts.length + (isRawItem(id) ? 1 : 0) < 2) return "";
+  const cur = recipeFor(id);
+  const o = [];
+  if (isRawItem(id)) o.push(`<option value="raw" ${cur === "raw" ? "selected" : ""}>Extract (raw)</option>`);
+  for (const rid of opts) o.push(`<option value="${rid}" ${cur === rid ? "selected" : ""}>${esc(D.recipes[rid].n.replace("Alternate: ", "★ "))}</option>`);
+  return `<select data-recipe="${id}" title="Recipe in use">${o.join("")}</select>`;
+}
+
+function renderNode(n, path) {
+  const hasKids = n.kids.length > 0;
+  const isOpen = open.has(path);
+  const r = n.rid && D.recipes[n.rid];
+  let tags = "";
+  if (n.raw) tags += `<span class="tag raw">raw</span>`;
+  if (n.loop) tags += `<span class="tag loop">loop</span>`;
+  if (r && r.a) tags += `<span class="tag alt">alternative</span>`;
+  const why = n.parent
+    ? `<span class="per num">= ${sig(n.per)}${item(n.id).f ? " m³" : ""} × ${fmt(n.parent.rate * (S.mode === "total" ? S.minutes : 1))} ${esc(item(n.parent.id).n)}</span>` : "";
+  const byp = n.byp.map(b => `<span class="byline num">+ ${qty(b.id, b.rate)} ${esc(item(b.id).n)}</span>`).join("");
+  let h = `<div class="row">
+    <button class="caret ${hasKids ? (isOpen ? "open" : "") : "leaf"}" data-toggle="${path}" aria-label="Expand">▶</button>
+    <a href="#item=${n.id}"><img class="ii" src="${icon(item(n.id).i)}" alt=""></a>
+    <div class="info">
+      <div class="l1"><a class="nm" href="#item=${n.id}">${esc(item(n.id).n)}</a>
+        <span class="rt num">${qty(n.id, n.rate)}</span>${why}${tags}${byp}</div>
+      <div class="l2">${machines(n.b, n.count)}${recipeSelect(n.id)}</div>
+    </div>
+  </div>`;
+  if (hasKids && isOpen) h += `<div class="children">${n.kids.map((k, i) => renderNode(k, path + "." + i)).join("")}</div>`;
+  return h;
+}
+
+function allPaths(n, path, out) {
+  if (n.kids.length) { out.add(path); n.kids.forEach((k, i) => allPaths(k, path + "." + i, out)); }
+  return out;
+}
+
+let plan;
+function renderTargets() {
+  $("#targets").innerHTML = S.targets.map((t, i) => `
+    <div class="target">
+      <button class="picker" data-pick="${i}">${t.id ? `<img src="${icon(item(t.id).i)}" alt=""><b>${esc(item(t.id).n)}</b>` : `<span class="muted">Pick an item…</span>`}</button>
+      <input class="rate-in num" type="number" min="0" step="any" value="${t.rate}" data-rate="${i}" aria-label="Amount">
+      <span class="muted">${S.mode === "total" ? "in total" : "/ min"}</span>
+      ${t.id ? `<a class="btn small" href="#item=${t.id}">Details</a>` : ""}
+      ${S.targets.length > 1 ? `<button class="icon-btn" data-remove="${i}" title="Remove">✕</button>` : ""}
+    </div>`).join("");
+}
+
+function render() {
+  plan = computePlan();
+  const totalB = Object.values(plan.bld).reduce((a, x) => a + Math.ceil(x.count), 0);
+  $("#stats").innerHTML = `
+    <div class="stat"><b class="num">${fmt(plan.power)} MW</b><span>power (average)</span></div>
+    <div class="stat"><b class="num">${fmt(totalB)}</b><span>buildings${S.mode === "total" ? ` to finish in ${fmt(S.minutes)} min` : " (rounded up)"}</span></div>
+    <div class="stat"><b class="num">${Object.keys(plan.lines).length}</b><span>distinct products</span></div>
+    <div class="stat"><b class="num">${Object.keys(plan.raw).length}</b><span>raw resources</span></div>`;
+
+  $("#raw").innerHTML = Object.entries(plan.raw).sort((a, b) => b[1].rate - a[1].rate).map(([id, x]) => `
+    <a class="tile" href="#item=${id}"><img src="${icon(item(id).i)}" alt="">
+      <div><div class="t">${esc(item(id).n)} <span class="num" style="color:var(--accent)">${qty(id, x.rate)}</span></div>
+      <div class="s num">${x.loop ? "recipe loop: supply externally" : x.b && D.buildings[x.b] ? (x.count ? fmt(x.count) + " × " : "") + esc(D.buildings[x.b].n) : "not extractable"}</div></div></a>`).join("");
+
+  $("#buildings").innerHTML = Object.entries(plan.bld).sort((a, b) => b[1].count - a[1].count).map(([b, x]) => `
+    <div class="tile"><img src="${icon(D.buildings[b].i)}" alt="">
+      <div><div class="t num">${fmt(Math.ceil(x.count))} × ${esc(D.buildings[b].n)}</div>
+      <div class="s num">${fmt(x.power)} MW</div></div></div>`).join("");
+
+  const byp = Object.entries(plan.byp);
+  $("#byp-sec").hidden = !byp.length;
+  $("#byp").innerHTML = byp.map(([id, rate]) => `
+    <a class="tile" href="#item=${id}"><img src="${icon(item(id).i)}" alt="">
+      <div><div class="t">${esc(item(id).n)}</div><div class="s num" style="color:var(--by)">${qty(id, rate)}</div></div></a>`).join("");
+
+  document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.tab === S.tab));
+  $("#tree-tools").hidden = S.tab !== "tree";
+  if (S.tab === "tree") {
+    $("#view").innerHTML = plan.roots.length
+      ? `<div class="tree">${plan.roots.map((n, i) => renderNode(n, String(i))).join("")}</div>`
+      : `<div class="empty">Pick an item to produce.</div>`;
+  } else {
+    const rows = Object.values(plan.lines).sort((a, b) => b.count - a.count);
+    $("#view").innerHTML = `<table><thead><tr><th>Product</th><th class="r">Amount</th><th>Buildings</th><th>Recipe</th><th class="r">MW</th></tr></thead><tbody>
+      ${rows.map(x => `<tr>
+        <td><a class="cell" href="#item=${x.id}"><img src="${icon(item(x.id).i)}" alt=""><b>${esc(item(x.id).n)}</b></a></td>
+        <td class="r num">${qty(x.id, x.rate)}</td>
+        <td>${machines(x.b, x.count)}</td>
+        <td class="muted" style="font-size:13px">${esc(D.recipes[x.rid].n)}</td>
+        <td class="r num">${fmt(x.power)}</td></tr>`).join("")}</tbody></table>`;
+  }
+  renderFiche();
+}
+
+// ---------- "How to make it" panel ----------
+const trail = []; // visited items, for the Back button
+let current = null; // item shown in the panel
+function showItem(id, push = true) {
+  if (push && trail[trail.length - 1] !== id) trail.push(id);
+  current = id;
+  try { history.replaceState(null, "", "#item=" + id); } catch {}
+  renderFiche();
+  $("#side").scrollTop = 0;
+}
+function renderFiche() {
+  const id = current ?? S.targets[0]?.id;
+  document.body.classList.toggle("fiche-open", current != null);
+  if (!id || !D.items[id]) { $("#side").innerHTML = `<div class="empty">Click an item to see how to make it.</div>`; return; }
+  const it = item(id);
+  const cur = recipeFor(id);
+  const recs = producers[id] || [];
+  const used = [...new Set((consumers[id] || []).map(rid => D.recipes[rid].o[0][0]))];
+  const inPlan = Object.values(plan.lines).filter(x => x.id === id).reduce((a, x) => a + x.rate, 0)
+    || plan.raw[id]?.rate || 0;
+
+  const recipeCard = rid => {
+    const r = D.recipes[rid];
+    const chosen = cur === rid;
+    return `<div class="recipe ${chosen ? "chosen" : ""}">
+      <div class="recipe-h"><span class="nm">${esc(r.n.replace("Alternate: ", ""))}</span>
+        ${r.a ? `<span class="tag alt">alternative</span>` : ""}
+        ${chosen ? `<span class="tag" style="color:var(--accent)">in use</span>` : `<button class="btn small" data-use="${id}|${rid}">Use</button>`}</div>
+      <div class="recipe-b"><img src="${icon(D.buildings[r.b].i)}" alt="">${esc(D.buildings[r.b].n)} · ${r.t} s per cycle · per machine:</div>
+      <div class="chips">${r.i.map(([i]) => chip(i, perMin(rid, i, "i"))).join("")}
+        <span class="arrow">→</span>${r.o.map(([o]) => chip(o, perMin(rid, o, "o"))).join("")}</div>
+      <div class="recipe-b" style="margin:8px 0 6px">For 1 ${esc(it.n)}:</div>
+      <div class="chips">${r.i.map(([i]) => chip(i, perMin(rid, i, "i") / perMin(rid, id, "o"))).join("")}</div>
+    </div>`;
+  };
+
+  let raw = "";
+  if (isRawItem(id)) {
+    const ex = extractor(id);
+    raw = `<div class="recipe ${cur === "raw" ? "chosen" : ""}"><div class="recipe-h"><span class="nm">Raw resource</span>
+      ${cur === "raw" ? `<span class="tag" style="color:var(--accent)">in use</span>` : `<button class="btn small" data-use="${id}|raw">Extract</button>`}</div>
+      <div class="recipe-b">${ex.b && D.buildings[ex.b] ? `<img src="${icon(D.buildings[ex.b].i)}" alt="">${esc(D.buildings[ex.b].n)}` : ""}
+      ${ex.rate ? ` · ${amount(id, ex.rate)}/min per machine` : " · rate depends on the well"}</div></div>`;
+  }
+
+  $("#side").innerHTML = `
+    <div class="fiche-nav">
+      <button class="btn small" data-back ${trail.length > 1 ? "" : "disabled"}>← Back</button>
+      <span class="grow" style="flex:1"></span>
+      <button class="btn small" data-plan="${id}">Plan this item</button>
+      <button class="icon-btn" data-close title="Close">✕</button>
+    </div>
+    <div class="fiche-head"><img src="${icon(it.i)}" alt="">
+      <div><div class="nm">${esc(it.n)}</div>
+      <div class="muted" style="font-size:13px">${esc(D.categories[it.c] || it.c)}${inPlan ? ` · <span class="num" style="color:var(--accent)">${qty(id, inPlan)}</span> in the plan` : ""}</div></div></div>
+    <div class="pad">
+      <h2>How to make it</h2>
+      ${raw}${recs.map(recipeCard).join("")}
+      ${!raw && !recs.length ? `<p class="muted">No automatable recipe (picked up or rewarded).</p>` : ""}
+      ${used.length ? `<h2 style="margin-top:16px">Used to make</h2><div class="chips">${used.map(u => chip(u)).join("")}</div>` : ""}
+    </div>`;
+}
+
+// ---------- Item picker ----------
+let pickIndex = null;
+const pickable = Object.keys(D.items).filter(id => producers[id] || isRawItem(id));
+function renderDialog() {
+  const q = $("#dlg-q").value.trim().toLowerCase();
+  const byCat = {};
+  for (const id of pickable) {
+    if (q && !item(id).n.toLowerCase().includes(q)) continue;
+    (byCat[item(id).c] ??= []).push(id);
+  }
+  const cats = Object.keys(D.categories).filter(c => byCat[c]);
+  $("#dlg-body").innerHTML = cats.length ? cats.map(c => `<div class="dlg-cat">${esc(D.categories[c])}</div>
+    <div class="dlg-grid">${byCat[c].sort((a, b) => item(a).n.localeCompare(item(b).n)).map(id =>
+      `<button class="dlg-item" data-choose="${id}"><img src="${icon(item(id).i)}" alt="">${esc(item(id).n)}</button>`).join("")}</div>`).join("")
+    : `<div class="empty">No item found.</div>`;
+}
+function openPicker(i) {
+  pickIndex = i;
+  $("#dlg-q").value = "";
+  renderDialog();
+  $("#dlg").showModal();
+  $("#dlg-q").focus();
+}
+
+// ---------- Events ----------
+document.addEventListener("click", e => {
+  const link = e.target.closest('a[href^="#item="]');
+  if (link) { e.preventDefault(); showItem(link.getAttribute("href").slice(6)); return; }
+  const t = e.target.closest("[data-toggle],[data-pick],[data-remove],[data-use],[data-plan],[data-back],[data-close],[data-choose],.tab");
+  if (!t) return;
+  if (t.dataset.toggle) { open.has(t.dataset.toggle) ? open.delete(t.dataset.toggle) : open.add(t.dataset.toggle); render(); }
+  else if (t.dataset.pick) openPicker(+t.dataset.pick);
+  else if (t.dataset.remove) { S.targets.splice(+t.dataset.remove, 1); save(); renderTargets(); render(); }
+  else if (t.dataset.use) { const [id, rid] = t.dataset.use.split("|"); S.choice[id] = rid; save(); render(); }
+  else if (t.dataset.plan) {
+    const id = t.dataset.plan;
+    if (!S.targets.some(x => x.id === id)) {
+      const rid = recipeFor(id);
+      S.targets.push({ id, rate: S.mode === "total" ? 100 : rid !== "raw" && D.recipes[rid] ? Math.round(perMin(rid, id, "o") * 100) / 100 : 60 });
+      save(); renderTargets(); render();
+    }
+  }
+  else if ("back" in t.dataset) { trail.pop(); showItem(trail[trail.length - 1], false); }
+  else if ("close" in t.dataset) {
+    trail.length = 0; current = null;
+    try { history.replaceState(null, "", location.pathname + location.search); } catch {}
+    renderFiche();
+  }
+  else if (t.dataset.choose) {
+    S.targets[pickIndex].id = t.dataset.choose; save(); $("#dlg").close(); open = new Set(["0"]); renderTargets(); render();
+  }
+  else if (t.dataset.tab) { S.tab = t.dataset.tab; save(); render(); }
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.dataset.recipe) { S.choice[t.dataset.recipe] = t.value; save(); render(); }
+  if (t.id === "miner") { S.miner = t.value; save(); render(); }
+  if (t.id === "mode") { S.mode = t.value; $("#minutes-wrap").hidden = S.mode !== "total"; save(); renderTargets(); render(); }
+  if (t.id === "purity") { S.purity = +t.value; save(); render(); }
+});
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.dataset.rate) { S.targets[+t.dataset.rate].rate = +t.value || 0; save(); render(); }
+  if (t.id === "dlg-q") renderDialog();
+  if (t.id === "minutes") { S.minutes = Math.max(+t.value || 0, 0.01); save(); render(); }
+});
+$("#add-target").onclick = () => { S.targets.push({ id: null, rate: S.mode === "total" ? 100 : 60 }); renderTargets(); openPicker(S.targets.length - 1); };
+$("#dlg-close").onclick = () => $("#dlg").close();
+$("#dlg").addEventListener("close", () => {
+  if (S.targets.some(t => !t.id)) { S.targets = S.targets.filter(t => t.id); if (!S.targets.length) S.targets = [{ ...DEFAULT_STATE.targets[0] }]; renderTargets(); render(); }
+  save();
+});
+$("#dlg-q").addEventListener("keydown", e => { if (e.key === "Enter") $("#dlg-body [data-choose]")?.click(); });
+$("#expand-all").onclick = () => { open = new Set(); plan.roots.forEach((n, i) => allPaths(n, String(i), open)); render(); };
+$("#collapse-all").onclick = () => { open = new Set(); render(); };
+$("#reset-recipes").onclick = () => { S.choice = {}; save(); render(); };
+
+$("#miner").value = S.miner;
+$("#mode").value = S.mode;
+$("#minutes").value = S.minutes;
+$("#minutes-wrap").hidden = S.mode !== "total";
+$("#purity").value = String(S.purity);
+$("#branch").textContent = "Game data: " + D.branch + " branch";
+{ const m = location.hash.match(/item=([\w-]+)/); if (m && D.items[m[1]]) { current = m[1]; trail.push(m[1]); } }
+renderTargets();
+render();
+</script>
+</body>
+</html>
