@@ -158,6 +158,7 @@
     .row select { max-width: 130px; }
   }
 </style>
+<!--__ANALYTICS__-->
 </head>
 <body>
 <div class="layout">
@@ -277,6 +278,8 @@ const DEFAULT_STATE = { targets: [{ id: "Desc_SpaceElevatorPart_10_C", rate: 100
   miner: "Build_MinerMk3_C", purity: 1, tab: "tree", mode: "total", minutes: 60 };
 let S;
 try { S = { ...DEFAULT_STATE, ...JSON.parse(localStorage.getItem("sf-planner") || "{}") }; } catch { S = { ...DEFAULT_STATE }; }
+// Counts which items people plan (GoatCounter event), when analytics is enabled.
+const track = id => { try { window.goatcounter?.count({ path: "plan/" + item(id).n, title: item(id).n, event: true }); } catch {} };
 const save = () => { try { localStorage.setItem("sf-planner", JSON.stringify(S)); } catch {} };
 const recipeFor = id => S.choice[id] ?? defaultRecipe(id);
 let open = new Set(["0"]);
@@ -548,6 +551,7 @@ document.addEventListener("click", e => {
     const id = t.dataset.plan;
     if (!S.targets.some(x => x.id === id)) {
       const rid = recipeFor(id);
+      track(id);
       S.targets.push({ id, rate: S.mode === "total" ? 100 : rid !== "raw" && D.recipes[rid] ? Math.round(perMin(rid, id, "o") * 100) / 100 : 60 });
       save(); renderTargets(); render();
     }
@@ -559,7 +563,7 @@ document.addEventListener("click", e => {
     renderFiche();
   }
   else if (t.dataset.choose) {
-    S.targets[pickIndex].id = t.dataset.choose; save(); $("#dlg").close(); open = new Set(["0"]); renderTargets(); render();
+    S.targets[pickIndex].id = t.dataset.choose; track(t.dataset.choose); save(); $("#dlg").close(); open = new Set(["0"]); renderTargets(); render();
   }
   else if (t.dataset.tab) { S.tab = t.dataset.tab; save(); render(); }
 });

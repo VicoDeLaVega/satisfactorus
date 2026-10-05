@@ -97,6 +97,12 @@ def main():
     (HERE / "planner-data.js").write_text("window.PLAN_DATA = " + payload + ";", encoding="utf-8")
     tpl = (HERE / "planner_template.html").read_text(encoding="utf-8")
     out = tpl.replace('<script src="planner-data.js"></script>\n', "").replace("/*__DATA__*/null", payload)
+    # GoatCounter analytics: put the site code (the part before .goatcounter.com) in goatcounter.txt.
+    code_file = HERE / "goatcounter.txt"
+    code = code_file.read_text().strip() if code_file.exists() else ""
+    analytics = (f'<script data-goatcounter="https://{code}.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>'
+                 if code else "")
+    out = out.replace("<!--__ANALYTICS__-->", analytics)
     (HERE / __import__("os").environ.get("OUT", "index.html")).write_text(out, encoding="utf-8")
     print(f"ok: {len(items)} items, {len(recipes)} recipes, {len(buildings)} buildings, {len(out) // 1024} KB")
 
