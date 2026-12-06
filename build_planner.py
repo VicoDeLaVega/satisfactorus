@@ -14,6 +14,7 @@ ICON_PX = int(__import__("os").environ.get("ICON_PX", 64))
 # Buildings that are not part of an automated production chain.
 SKIP_BUILDINGS = {"BP_WorkshopComponent_C", "Build_AutomatedWorkBench_C", "FGBuildGun", "Build_GeneratorNuclear_C"}
 FLUID_CATEGORIES = {"liquid", "gas"}
+STORAGE = ["Build_StorageContainerMk1_C", "Build_StorageContainerMk2_C", "Build_PipeStorageTank_C", "Build_IndustrialTank_C"]
 
 
 def short(path):
@@ -82,7 +83,8 @@ def main():
         it = items_src.get(iid)
         if not it:
             continue
-        items[iid] = dict(n=it["name"], c=it["category"], i=icon(it["image"]), f=int(it["category"] in FLUID_CATEGORIES))
+        items[iid] = dict(n=it["name"], c=it["category"], i=icon(it["image"]), f=int(it["category"] in FLUID_CATEGORIES),
+                          s=it.get("stack"))
 
     buildings = {}
     for bid in sorted(used_buildings):
@@ -91,7 +93,14 @@ def main():
             continue
         buildings[bid] = dict(n=b["name"], i=icon(b["image"]), p=b.get("powerUsed"))
 
-    data = dict(items=items, buildings=buildings, recipes=recipes, extract=extract, icons=icons,
+    # Storage used for the "how many slots / containers" totals: item slots, or fluid capacity in m³.
+    storage = []
+    for bid in STORAGE:
+        b = buildings_src[bid]
+        storage.append(dict(n=b["name"], i=icon(b["image"]),
+                            slots=b.get("maxSlot"), m3=b["maxFluid"] / 1000 if b.get("maxFluid") else None))
+
+    data = dict(items=items, buildings=buildings, recipes=recipes, extract=extract, icons=icons, storage=storage,
                 categories=gd["itemsCategories"], branch=gd["branch"])
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     (HERE / "planner-data.js").write_text("window.PLAN_DATA = " + payload + ";", encoding="utf-8")

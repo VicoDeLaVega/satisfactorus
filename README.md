@@ -11,6 +11,8 @@ A self-contained production planner for [Satisfactory](https://www.satisfactoryg
 - Totals for raw resources, buildings, power and byproducts.
 - **Raw materials list** mode: click the items you want to craft (Shift+click adds 10) and get the
   sum of base resources they need, plus the intermediate parts to craft on the way.
+  It can also reuse the Production planner's items, and shows how many stacks each amount fills
+  (Plastic 200, Screws 500…) and how many slots, Storage Containers and Fluid Buffers you need.
 
 `index.html` is a single file with the game data and icons inlined; it works offline.
 

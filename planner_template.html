@@ -159,6 +159,14 @@
   .bom-row img { width: 32px; height: 32px; }
   .bom-row .nm { flex: 1; font-weight: 600; }
   .bom-row input { width: 100px; border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px; padding: 5px 8px; text-align: right; }
+  .switch { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer;
+    border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; background: var(--panel-2); }
+  .switch input { accent-color: var(--accent); }
+  .store { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; font-size: 13px; }
+  .store:empty { display: none; }
+  .store .chip { padding: 3px 10px 3px 4px; }
+  .store .lbl { color: var(--muted); margin-right: 2px; }
+  .bom-row .stk { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
   details.parts summary { cursor: pointer; color: var(--muted); font-size: 13px; margin: 4px 0 10px; }
 
   @media (max-width: 980px) {
@@ -184,20 +192,27 @@
 
     <div id="bom-view" hidden>
       <section class="panel pad">
-        <h1>Raw materials list</h1>
-        <p class="muted" style="margin:4px 0 12px">Click the items you want to craft. The page adds up every base resource they need.</p>
-        <input class="bom-search" id="bom-q" placeholder="Search for an item…" autocomplete="off">
-        <div class="bom-grid" id="bom-grid"></div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <h1 style="flex:1">Raw materials list</h1>
+          <label class="switch"><input type="checkbox" id="bom-src"> Use the Production planner's items</label>
+        </div>
+        <p class="muted" style="margin:4px 0 12px" id="bom-help"></p>
+        <div id="bom-picker">
+          <input class="bom-search" id="bom-q" placeholder="Search for an item…" autocomplete="off">
+          <div class="bom-grid" id="bom-grid"></div>
+        </div>
       </section>
       <section class="panel pad">
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
-          <h2 style="flex:1;margin:0">Your list</h2>
+          <h2 style="flex:1;margin:0">Items to craft</h2>
           <button class="btn small" id="bom-clear">Clear</button>
         </div>
         <div class="bom-list" id="bom-list"></div>
+        <div class="store" id="bom-final-store"></div>
       </section>
       <section>
         <h2>Base resources needed</h2>
+        <div class="store" id="bom-raw-store"></div>
         <div class="tiles" id="bom-raw"></div>
       </section>
       <section id="bom-byp-sec">
@@ -206,6 +221,7 @@
       </section>
       <section>
         <details class="parts"><summary>Intermediate parts to craft along the way</summary>
+          <div class="store" id="bom-parts-store"></div>
           <div class="tiles" id="bom-parts"></div></details>
       </section>
     </div>
@@ -217,7 +233,8 @@
         <span class="muted" style="font-size:12px" id="branch"></span>
       </div>
       <div class="targets" id="targets"></div>
-      <div style="margin-top:10px"><button class="btn small" id="add-target">+ Add an item</button></div>
+      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" id="add-target">+ Add an item</button>
+        <button class="btn small" data-view="bom" data-from-planner>Raw materials, stacks &amp; containers →</button></div>
       <div class="settings">
         <label>Amount <select id="mode">
           <option value="total">in total</option><option value="rate">per minute</option></select></label>
@@ -510,12 +527,55 @@ function computeBom() {
     for (const b of n.byp) add(byp, b.id, b.rate);
     n.kids.forEach(k => walk(k, false));
   };
-  S.bom.filter(x => x.q > 0).forEach(x => walk(build(x.id, x.q, []), true));
-  return { raw, parts, byp };
+  const final = {};
+  bomItems().filter(x => x.q > 0).forEach(x => { add(final, x.id, x.q); walk(build(x.id, x.q, []), true); });
+  return { raw, parts, byp, final };
 }
+// Items to craft: the user's own list, or the Production planner's targets (one hour of output in per-minute mode).
+const bomItems = () => S.bomFromPlanner
+  ? S.targets.filter(t => t.id && t.rate > 0).map(t => ({ id: t.id, q: S.mode === "total" ? t.rate : t.rate * 60 }))
+  : S.bom;
+
+// Stacks ("bundles") an amount fills: each item has its own stack size (Plastic 200, Screws 500…).
+const stackCount = (id, v) => Math.ceil(v / (item(id).s || 1) - 1e-9);
+const stackText = (id, v) => item(id).f ? "" : `${fmt(stackCount(id, v))} stack${stackCount(id, v) > 1 ? "s" : ""} of ${fmt(item(id).s || 1)}`;
+
+// Slots and containers needed to store a set of amounts; fluids go in fluid buffers.
+function storageLine(m) {
+  let slots = 0, m3 = 0;
+  for (const [id, v] of Object.entries(m)) item(id).f ? m3 += v : slots += stackCount(id, v);
+  const box = (st, n) => `<span class="chip"><img src="${icon(st.i)}" alt=""><b class="num">${fmt(n)}</b>&nbsp;× ${esc(st.n)}</span>`;
+  const out = [];
+  if (slots) {
+    out.push(`<span class="lbl num"><b>${fmt(slots)}</b> slots →</span>`);
+    D.storage.filter(st => st.slots).forEach((st, i) => { if (i) out.push(`<span class="lbl">or</span>`); out.push(box(st, Math.ceil(slots / st.slots))); });
+  }
+  if (m3) {
+    out.push(`<span class="lbl num" style="margin-left:${slots ? 10 : 0}px"><b>${fmt(m3)} m³</b> of fluid →</span>`);
+    D.storage.filter(st => st.m3).forEach((st, i) => { if (i) out.push(`<span class="lbl">or</span>`); out.push(box(st, Math.ceil(m3 / st.m3))); });
+  }
+  return out.join("");
+}
+
 const amountTiles = (m, color) => Object.entries(m).sort((a, b) => b[1] - a[1]).map(([id, v]) => `
   <a class="tile" href="#item=${id}"><img src="${icon(item(id).i)}" alt="">
-    <div><div class="t">${esc(item(id).n)}</div><div class="s num" style="color:var(${color});font-size:14px;font-weight:600">${amount(id, v)}</div></div></a>`).join("");
+    <div><div class="t">${esc(item(id).n)}</div><div class="s num" style="color:var(${color});font-size:14px;font-weight:600">${amount(id, v)}</div>
+    ${stackText(id, v) ? `<div class="s num">${stackText(id, v)}</div>` : ""}</div></a>`).join("");
+
+function renderBomResults() {
+  const r = computeBom();
+  $("#bom-final-store").innerHTML = storageLine(r.final);
+  $("#bom-raw-store").innerHTML = storageLine(r.raw);
+  $("#bom-raw").innerHTML = amountTiles(r.raw, "--accent") || `<div class="muted">—</div>`;
+  $("#bom-parts-store").innerHTML = storageLine(r.parts);
+  $("#bom-parts").innerHTML = amountTiles(r.parts, "--text");
+  $("#bom-byp-sec").hidden = !Object.keys(r.byp).length;
+  $("#bom-byp").innerHTML = amountTiles(r.byp, "--by");
+  document.querySelectorAll("[data-bom-stk]").forEach(el => {
+    const x = bomItems()[+el.dataset.bomStk];
+    el.textContent = x ? stackText(x.id, x.q) : "";
+  });
+}
 
 function renderBomGrid() {
   const q = $("#bom-q").value.trim().toLowerCase();
@@ -533,17 +593,24 @@ function renderBom() {
   $("#bom-view").hidden = S.view !== "bom";
   $("#planner-view").hidden = S.view === "bom";
   if (S.view !== "bom") return;
-  $("#bom-list").innerHTML = S.bom.length ? S.bom.map((x, i) => `
+  const fromPlanner = !!S.bomFromPlanner;
+  $("#bom-src").checked = fromPlanner;
+  $("#bom-picker").hidden = fromPlanner;
+  $("#bom-clear").hidden = fromPlanner;
+  $("#bom-help").textContent = fromPlanner
+    ? (S.mode === "total" ? "Showing the items from the Production planner. Edit them there."
+                          : "Showing one hour of the Production planner's per-minute output. Edit the items there.")
+    : "Click the items you want to craft (Shift+click adds 10). The page adds up every base resource they need, with stacks and containers.";
+  const list = bomItems();
+  $("#bom-list").innerHTML = list.length ? list.map((x, i) => `
     <div class="bom-row"><a href="#item=${x.id}"><img src="${icon(item(x.id).i)}" alt=""></a>
       <a class="nm" href="#item=${x.id}">${esc(item(x.id).n)}</a>
-      <input class="num" type="number" min="0" step="any" value="${x.q}" data-bom-q="${i}" aria-label="Amount">
-      <button class="icon-btn" data-bom-remove="${i}" title="Remove">✕</button></div>`).join("")
-    : `<div class="muted">Nothing yet: click items above to add them.</div>`;
-  const r = computeBom();
-  $("#bom-raw").innerHTML = amountTiles(r.raw, "--accent") || `<div class="muted">—</div>`;
-  $("#bom-parts").innerHTML = amountTiles(r.parts, "--text");
-  $("#bom-byp-sec").hidden = !Object.keys(r.byp).length;
-  $("#bom-byp").innerHTML = amountTiles(r.byp, "--by");
+      <span class="stk num" data-bom-stk="${i}"></span>
+      ${fromPlanner ? `<b class="num">${amount(x.id, x.q)}</b>`
+        : `<input class="num" type="number" min="0" step="any" value="${x.q}" data-bom-q="${i}" aria-label="Amount">
+           <button class="icon-btn" data-bom-remove="${i}" title="Remove">✕</button>`}</div>`).join("")
+    : `<div class="muted">${fromPlanner ? "The Production planner has no item yet." : "Nothing yet: click items above to add them."}</div>`;
+  renderBomResults();
 }
 
 // ---------- "How to make it" panel ----------
@@ -639,7 +706,7 @@ document.addEventListener("click", e => {
   if (link) { e.preventDefault(); showItem(link.getAttribute("href").slice(6)); return; }
   const v = e.target.closest("[data-view],[data-bom-add],[data-bom-remove]");
   if (v) {
-    if (v.dataset.view) S.view = v.dataset.view;
+    if (v.dataset.view) { S.view = v.dataset.view; if ("fromPlanner" in v.dataset) S.bomFromPlanner = true; }
     else if (v.dataset.bomAdd) {
       const id = v.dataset.bomAdd, x = S.bom.find(b => b.id === id), n = e.shiftKey ? 10 : 1;
       x ? x.q += n : S.bom.push({ id, q: n });
@@ -680,6 +747,7 @@ document.addEventListener("click", e => {
 document.addEventListener("change", e => {
   const t = e.target;
   if (t.dataset.recipe) { S.choice[t.dataset.recipe] = t.value; save(); render(); }
+  if (t.id === "bom-src") { S.bomFromPlanner = t.checked; save(); render(); }
   if (t.id === "miner") { S.miner = t.value; save(); render(); }
   if (t.id === "mode") { S.mode = t.value; $("#minutes-wrap").hidden = S.mode !== "total"; save(); renderTargets(); render(); }
   if (t.id === "purity") { S.purity = +t.value; save(); render(); }
@@ -689,14 +757,7 @@ document.addEventListener("input", e => {
   if (t.dataset.rate) { S.targets[+t.dataset.rate].rate = +t.value || 0; save(); render(); }
   if (t.id === "dlg-q") renderDialog();
   if (t.id === "bom-q") renderBomGrid();
-  if (t.dataset.bomQ) {
-    S.bom[+t.dataset.bomQ].q = +t.value || 0; save();
-    const r = computeBom();
-    $("#bom-raw").innerHTML = amountTiles(r.raw, "--accent");
-    $("#bom-parts").innerHTML = amountTiles(r.parts, "--text");
-    $("#bom-byp-sec").hidden = !Object.keys(r.byp).length;
-    $("#bom-byp").innerHTML = amountTiles(r.byp, "--by");
-  }
+  if (t.dataset.bomQ) { S.bom[+t.dataset.bomQ].q = +t.value || 0; save(); renderBomResults(); }
   if (t.id === "minutes") { S.minutes = Math.max(+t.value || 0, 0.01); save(); render(); }
 });
 $("#add-target").onclick = () => { S.targets.push({ id: null, rate: S.mode === "total" ? 100 : 60 }); renderTargets(); openPicker(S.targets.length - 1); };
