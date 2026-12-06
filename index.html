@@ -103,6 +103,8 @@
   .tag.loop { color: var(--muted); }
   .byline { font-size: 12px; color: var(--by); margin-left: 4px; }
   .per { font-size: 12.5px; color: var(--muted); }
+  .pm { font-size: 12px; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+    border-radius: 999px; padding: 0 7px; white-space: nowrap; }
 
   /* List */
   table { width: 100%; border-collapse: collapse; }
@@ -449,7 +451,7 @@ function renderNode(n, path) {
     <a href="#item=${n.id}"><img class="ii" src="${icon(item(n.id).i)}" alt=""></a>
     <div class="info">
       <div class="l1"><a class="nm" href="#item=${n.id}">${esc(item(n.id).n)}</a>
-        <span class="rt num">${qty(n.id, n.rate)}</span>${why}${tags}${byp}</div>
+        <span class="rt num">${qty(n.id, n.rate)}</span>${S.mode === "total" ? `<span class="pm num">${amount(n.id, n.rate)}/min</span>` : ""}${why}${tags}${byp}</div>
       <div class="l2">${machines(n.b, n.count)}${recipeSelect(n.id)}</div>
     </div>
   </div>`;
@@ -474,12 +476,29 @@ function renderTargets() {
     </div>`).join("");
 }
 
+// Containers needed to store the final output (the targets), over the duration or one hour.
+function outStat() {
+  let slots = 0, m3 = 0;
+  for (const t of S.targets) {
+    if (!t.id || !(t.rate > 0)) continue;
+    const v = S.mode === "total" ? t.rate : t.rate * 60;
+    item(t.id).f ? m3 += v : slots += stackCount(t.id, v);
+  }
+  const big = D.storage.filter(st => st.slots).pop(), tank = D.storage.filter(st => st.m3).pop();
+  const parts = [];
+  if (slots) parts.push(`${fmt(Math.ceil(slots / big.slots))} × ${esc(big.n)}`);
+  if (m3) parts.push(`${fmt(Math.ceil(m3 / tank.m3))} × ${esc(tank.n)}`);
+  if (!parts.length) return "";
+  return `<div class="stat"><b class="num">${fmt(slots)} slots</b><span>to store the output${S.mode === "total" ? "" : " of 1 h"}: ${parts.join(", ")}</span></div>`;
+}
+
 function render() {
   plan = computePlan();
   const totalB = Object.values(plan.bld).reduce((a, x) => a + Math.ceil(x.count), 0);
   $("#stats").innerHTML = `
     <div class="stat"><b class="num">${fmt(plan.power)} MW</b><span>power (average)</span></div>
     <div class="stat"><b class="num">${fmt(totalB)}</b><span>buildings${S.mode === "total" ? ` to finish in ${fmt(S.minutes)} min` : " (rounded up)"}</span></div>
+    ${outStat()}
     <div class="stat"><b class="num">${Object.keys(plan.lines).length}</b><span>distinct products</span></div>
     <div class="stat"><b class="num">${Object.keys(plan.raw).length}</b><span>raw resources</span></div>`;
 
@@ -519,18 +538,19 @@ function render() {
         <td class="num">${D.storage.filter(st => st.slots).map(st => box(st, Math.ceil(n / st.slots))).join("")}</td>`;
     };
     const per = S.mode === "total" ? "" : " (1 h)";
-    $("#view").innerHTML = `<div style="overflow-x:auto"><table><thead><tr><th>Product</th><th class="r">Amount</th>
+    const pmCell = (id, rate) => S.mode === "total" ? `<td class="r num" style="color:var(--accent)">${amount(id, rate)}/min</td>` : "";
+    $("#view").innerHTML = `<div style="overflow-x:auto"><table><thead><tr><th>Product</th><th class="r">Amount</th>${S.mode === "total" ? `<th class="r">Per min</th>` : ""}
       <th class="r">Stacks${per}</th><th title="Storage Container (24 slots) · Industrial Storage Container (48 slots) · fluids: Fluid Buffer (400 m³) · Industrial Fluid Buffer (2,400 m³)">Containers${per} <span class="muted" style="font-weight:400">24 / 48 slots</span></th><th>Buildings</th><th>Recipe</th><th class="r">MW</th></tr></thead><tbody>
       ${rows.map(x => `<tr>
         <td><a class="cell" href="#item=${x.id}"><img src="${icon(item(x.id).i)}" alt=""><b>${esc(item(x.id).n)}</b></a></td>
-        <td class="r num">${qty(x.id, x.rate)}</td>
+        <td class="r num">${qty(x.id, x.rate)}</td>${pmCell(x.id, x.rate)}
         ${storeCells(x.id, x.rate)}
         <td>${machines(x.b, x.count)}</td>
         <td class="muted" style="font-size:13px">${esc(D.recipes[x.rid].n)}</td>
         <td class="r num">${fmt(x.power)}</td></tr>`).join("")}
       ${rawRows.map(([id, x]) => `<tr>
         <td><a class="cell" href="#item=${id}"><img src="${icon(item(id).i)}" alt=""><b>${esc(item(id).n)}</b> <span class="tag raw">raw</span></a></td>
-        <td class="r num">${qty(id, x.rate)}</td>
+        <td class="r num">${qty(id, x.rate)}</td>${pmCell(id, x.rate)}
         ${storeCells(id, x.rate)}
         <td>${machines(x.b, x.count || null)}</td>
         <td class="muted" style="font-size:13px">${x.loop ? "recipe loop" : "extraction"}</td>
