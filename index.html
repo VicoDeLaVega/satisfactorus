@@ -115,6 +115,16 @@
   td.r, th.r { text-align: right; }
   tr:hover td { background: var(--hover); }
   #view td { white-space: nowrap; }
+  .bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; padding: 12px; }
+  .bcard { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .bhead { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--accent-soft); }
+  .bhead img { width: 30px; height: 30px; }
+  .bhead .grow, .brow .grow { flex: 1; min-width: 0; }
+  .brow { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-top: 1px solid var(--line); }
+  .brow img { width: 28px; height: 28px; }
+  .brow .nm { font-weight: 600; }
+  .brow a.nm:hover { color: var(--accent); }
+  .brow .bn { font-size: 16px; }
   tfoot td { border-top: 2px solid var(--line); border-bottom: 0; background: var(--panel-2); }
   .mini { display: inline-flex; align-items: center; gap: 3px; margin-right: 10px; white-space: nowrap; }
   td .mini img { width: 22px; height: 22px; }
@@ -277,6 +287,7 @@
       <div class="tabs" role="tablist">
         <button class="tab" role="tab" data-tab="tree">Dependency tree</button>
         <button class="tab" role="tab" data-tab="list">List by product</button>
+        <button class="tab" role="tab" data-tab="bld">By building</button>
         <span class="spacer"></span>
         <span id="tree-tools"><button class="btn small" id="expand-all">Expand all</button>
         <button class="btn small" id="collapse-all">Collapse all</button></span>
@@ -525,6 +536,32 @@ function render() {
     $("#view").innerHTML = plan.roots.length
       ? `<div class="tree">${plan.roots.map((n, i) => renderNode(n, String(i))).join("")}</div>`
       : `<div class="empty">Pick an item to produce.</div>`;
+  } else if (S.tab === "bld") {
+    // One machine makes one product: each product gets its own whole number of machines.
+    const groups = {};
+    const add = (b, id, count, rate, power, note) => {
+      if (!b || !count) return;
+      const n = Math.ceil(count - 1e-9);
+      const g = groups[b] ??= { n: 0, mw: 0, rows: [] };
+      g.n += n; g.mw += power;
+      g.rows.push({ id, n, count, rate, power, note });
+    };
+    Object.values(plan.lines).forEach(x => add(x.b, x.id, x.count, x.rate, x.power, D.recipes[x.rid].a ? D.recipes[x.rid].n.replace("Alternate: ", "★ ") : ""));
+    Object.entries(plan.raw).forEach(([id, x]) => add(x.b, id, x.count, x.rate, x.count * powerOf(x.b), "extraction"));
+    const cards = Object.entries(groups).sort((a, b) => b[1].n - a[1].n).map(([b, g]) => `
+      <div class="bcard">
+        <div class="bhead"><img src="${icon(D.buildings[b].i)}" alt=""><b>${fmt(g.n)} × ${esc(D.buildings[b].n)}</b>
+          <span class="grow"></span><span class="muted num">${fmt(g.mw)} MW</span></div>
+        ${g.rows.sort((a, b) => b.n - a.n).map(r => {
+          const clock = r.count / r.n * 100;
+          return `<div class="brow">
+            <a href="#item=${r.id}"><img src="${icon(item(r.id).i)}" alt=""></a>
+            <div class="grow"><a class="nm" href="#item=${r.id}">${esc(item(r.id).n)}</a>${r.note ? ` <span class="muted" style="font-size:12px">${esc(r.note)}</span>` : ""}
+              <div class="muted num" style="font-size:12px">${qty(r.id, r.rate)}${S.mode === "total" ? ` · ${amount(r.id, r.rate)}/min` : ""}${clock < 99.95 ? ` · all at ${fmt(clock)}% clock` : ""}</div></div>
+            <b class="num bn">${fmt(r.n)}</b></div>`;
+        }).join("")}
+      </div>`).join("");
+    $("#view").innerHTML = cards ? `<div class="bgrid">${cards}</div>` : `<div class="empty">Pick an item to produce.</div>`;
   } else {
     const rows = Object.values(plan.lines).sort((a, b) => b.count - a.count);
     const rawRows = Object.entries(plan.raw).sort((a, b) => b[1].rate - a[1].rate);
