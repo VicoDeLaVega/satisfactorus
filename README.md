@@ -9,6 +9,8 @@ A self-contained production planner for [Satisfactory](https://www.satisfactoryg
   (e.g. `Adaptive Control Unit 500 = 2 × 250 Assembly Director System`).
 - Click any item to see every recipe that makes it, what it is used for, and switch to alternate recipes.
 - Totals for raw resources, buildings, power and byproducts.
+- **Raw materials list** mode: click the items you want to craft (Shift+click adds 10) and get the
+  sum of base resources they need, plus the intermediate parts to craft on the way.
 
 `index.html` is a single file with the game data and icons inlined; it works offline.
 

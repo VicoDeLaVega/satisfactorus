@@ -147,6 +147,20 @@
   .dlg-item:hover, .dlg-item:focus-visible { background: var(--hover); outline: none; }
   .dlg-item img { width: 30px; height: 30px; flex: none; }
 
+  /* Mode switch + raw materials list */
+  .modes { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+  .mode-btn { border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 8px 16px;
+    cursor: pointer; font-weight: 600; color: var(--muted); }
+  .mode-btn[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .bom-grid { max-height: 340px; overflow: auto; margin-top: 10px; padding-right: 4px; }
+  .bom-search { width: 100%; border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px; padding: 8px 12px; }
+  .bom-list { display: flex; flex-direction: column; gap: 6px; }
+  .bom-row { display: flex; align-items: center; gap: 10px; }
+  .bom-row img { width: 32px; height: 32px; }
+  .bom-row .nm { flex: 1; font-weight: 600; }
+  .bom-row input { width: 100px; border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px; padding: 5px 8px; text-align: right; }
+  details.parts summary { cursor: pointer; color: var(--muted); font-size: 13px; margin: 4px 0 10px; }
+
   @media (max-width: 980px) {
     .layout { grid-template-columns: 1fr; }
     .side { position: fixed; inset: auto 0 0 0; max-height: 75vh; border-radius: 14px 14px 0 0; z-index: 5;
@@ -163,6 +177,40 @@
 <body>
 <div class="layout">
   <main>
+    <div class="modes" role="tablist">
+      <button class="mode-btn" role="tab" data-view="planner">Production planner</button>
+      <button class="mode-btn" role="tab" data-view="bom">Raw materials list</button>
+    </div>
+
+    <div id="bom-view" hidden>
+      <section class="panel pad">
+        <h1>Raw materials list</h1>
+        <p class="muted" style="margin:4px 0 12px">Click the items you want to craft. The page adds up every base resource they need.</p>
+        <input class="bom-search" id="bom-q" placeholder="Search for an item…" autocomplete="off">
+        <div class="bom-grid" id="bom-grid"></div>
+      </section>
+      <section class="panel pad">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+          <h2 style="flex:1;margin:0">Your list</h2>
+          <button class="btn small" id="bom-clear">Clear</button>
+        </div>
+        <div class="bom-list" id="bom-list"></div>
+      </section>
+      <section>
+        <h2>Base resources needed</h2>
+        <div class="tiles" id="bom-raw"></div>
+      </section>
+      <section id="bom-byp-sec">
+        <h2>Byproducts</h2>
+        <div class="tiles" id="bom-byp"></div>
+      </section>
+      <section>
+        <details class="parts"><summary>Intermediate parts to craft along the way</summary>
+          <div class="tiles" id="bom-parts"></div></details>
+      </section>
+    </div>
+
+    <div id="planner-view">
     <section class="panel pad">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
         <h1 style="flex:1">Production planner</h1>
@@ -212,6 +260,7 @@
       </div>
       <div class="panel" id="view"></div>
     </section>
+    </div>
   </main>
 
   <aside class="side panel" id="side"></aside>
@@ -275,7 +324,7 @@ function defaultRecipe(id) {
 
 // ---------- State (saved in the browser) ----------
 const DEFAULT_STATE = { targets: [{ id: "Desc_SpaceElevatorPart_10_C", rate: 1000 }], choice: {},
-  miner: "Build_MinerMk3_C", purity: 1, tab: "tree", mode: "total", minutes: 60 };
+  miner: "Build_MinerMk3_C", purity: 1, tab: "tree", mode: "total", minutes: 60, view: "planner", bom: [] };
 let S;
 try { S = { ...DEFAULT_STATE, ...JSON.parse(localStorage.getItem("sf-planner") || "{}") }; } catch { S = { ...DEFAULT_STATE }; }
 // Counts which items people plan (GoatCounter event), when analytics is enabled.
@@ -447,7 +496,54 @@ function render() {
         <td class="muted" style="font-size:13px">${esc(D.recipes[x.rid].n)}</td>
         <td class="r num">${fmt(x.power)}</td></tr>`).join("")}</tbody></table>`;
   }
+  renderBom();
   renderFiche();
+}
+
+// ---------- Raw materials list ----------
+function computeBom() {
+  const raw = {}, parts = {}, byp = {};
+  const add = (m, id, v) => { m[id] = (m[id] || 0) + v; };
+  const walk = (n, top) => {
+    if (n.raw || n.loop) { add(raw, n.id, n.rate); return; }
+    if (!top) add(parts, n.id, n.rate);
+    for (const b of n.byp) add(byp, b.id, b.rate);
+    n.kids.forEach(k => walk(k, false));
+  };
+  S.bom.filter(x => x.q > 0).forEach(x => walk(build(x.id, x.q, []), true));
+  return { raw, parts, byp };
+}
+const amountTiles = (m, color) => Object.entries(m).sort((a, b) => b[1] - a[1]).map(([id, v]) => `
+  <a class="tile" href="#item=${id}"><img src="${icon(item(id).i)}" alt="">
+    <div><div class="t">${esc(item(id).n)}</div><div class="s num" style="color:var(${color});font-size:14px;font-weight:600">${amount(id, v)}</div></div></a>`).join("");
+
+function renderBomGrid() {
+  const q = $("#bom-q").value.trim().toLowerCase();
+  const ids = pickable.filter(id => producers[id] && (!q || item(id).n.toLowerCase().includes(q)));
+  const byCat = {};
+  for (const id of ids) (byCat[item(id).c] ??= []).push(id);
+  $("#bom-grid").innerHTML = Object.keys(D.categories).filter(c => byCat[c]).map(c => `<div class="dlg-cat">${esc(D.categories[c])}</div>
+    <div class="dlg-grid">${byCat[c].sort((a, b) => item(a).n.localeCompare(item(b).n)).map(id =>
+      `<button class="dlg-item" data-bom-add="${id}" title="Click: +1 · Shift+click: +10"><img src="${icon(item(id).i)}" alt="">${esc(item(id).n)}</button>`).join("")}</div>`).join("")
+    || `<div class="empty">No item found.</div>`;
+}
+
+function renderBom() {
+  document.querySelectorAll(".mode-btn").forEach(b => b.setAttribute("aria-selected", b.dataset.view === S.view));
+  $("#bom-view").hidden = S.view !== "bom";
+  $("#planner-view").hidden = S.view === "bom";
+  if (S.view !== "bom") return;
+  $("#bom-list").innerHTML = S.bom.length ? S.bom.map((x, i) => `
+    <div class="bom-row"><a href="#item=${x.id}"><img src="${icon(item(x.id).i)}" alt=""></a>
+      <a class="nm" href="#item=${x.id}">${esc(item(x.id).n)}</a>
+      <input class="num" type="number" min="0" step="any" value="${x.q}" data-bom-q="${i}" aria-label="Amount">
+      <button class="icon-btn" data-bom-remove="${i}" title="Remove">✕</button></div>`).join("")
+    : `<div class="muted">Nothing yet: click items above to add them.</div>`;
+  const r = computeBom();
+  $("#bom-raw").innerHTML = amountTiles(r.raw, "--accent") || `<div class="muted">—</div>`;
+  $("#bom-parts").innerHTML = amountTiles(r.parts, "--text");
+  $("#bom-byp-sec").hidden = !Object.keys(r.byp).length;
+  $("#bom-byp").innerHTML = amountTiles(r.byp, "--by");
 }
 
 // ---------- "How to make it" panel ----------
@@ -541,12 +637,26 @@ function openPicker(i) {
 document.addEventListener("click", e => {
   const link = e.target.closest('a[href^="#item="]');
   if (link) { e.preventDefault(); showItem(link.getAttribute("href").slice(6)); return; }
+  const v = e.target.closest("[data-view],[data-bom-add],[data-bom-remove]");
+  if (v) {
+    if (v.dataset.view) S.view = v.dataset.view;
+    else if (v.dataset.bomAdd) {
+      const id = v.dataset.bomAdd, x = S.bom.find(b => b.id === id), n = e.shiftKey ? 10 : 1;
+      x ? x.q += n : S.bom.push({ id, q: n });
+      track(id);
+    } else S.bom.splice(+v.dataset.bomRemove, 1);
+    save(); render(); return;
+  }
   const t = e.target.closest("[data-toggle],[data-pick],[data-remove],[data-use],[data-plan],[data-back],[data-close],[data-choose],.tab");
   if (!t) return;
   if (t.dataset.toggle) { open.has(t.dataset.toggle) ? open.delete(t.dataset.toggle) : open.add(t.dataset.toggle); render(); }
   else if (t.dataset.pick) openPicker(+t.dataset.pick);
   else if (t.dataset.remove) { S.targets.splice(+t.dataset.remove, 1); save(); renderTargets(); render(); }
   else if (t.dataset.use) { const [id, rid] = t.dataset.use.split("|"); S.choice[id] = rid; save(); render(); }
+  else if (t.dataset.plan && S.view === "bom") {
+    const id = t.dataset.plan;
+    if (!S.bom.some(b => b.id === id)) { S.bom.push({ id, q: 1 }); track(id); save(); render(); }
+  }
   else if (t.dataset.plan) {
     const id = t.dataset.plan;
     if (!S.targets.some(x => x.id === id)) {
@@ -578,6 +688,15 @@ document.addEventListener("input", e => {
   const t = e.target;
   if (t.dataset.rate) { S.targets[+t.dataset.rate].rate = +t.value || 0; save(); render(); }
   if (t.id === "dlg-q") renderDialog();
+  if (t.id === "bom-q") renderBomGrid();
+  if (t.dataset.bomQ) {
+    S.bom[+t.dataset.bomQ].q = +t.value || 0; save();
+    const r = computeBom();
+    $("#bom-raw").innerHTML = amountTiles(r.raw, "--accent");
+    $("#bom-parts").innerHTML = amountTiles(r.parts, "--text");
+    $("#bom-byp-sec").hidden = !Object.keys(r.byp).length;
+    $("#bom-byp").innerHTML = amountTiles(r.byp, "--by");
+  }
   if (t.id === "minutes") { S.minutes = Math.max(+t.value || 0, 0.01); save(); render(); }
 });
 $("#add-target").onclick = () => { S.targets.push({ id: null, rate: S.mode === "total" ? 100 : 60 }); renderTargets(); openPicker(S.targets.length - 1); };
@@ -598,7 +717,9 @@ $("#minutes-wrap").hidden = S.mode !== "total";
 $("#purity").value = String(S.purity);
 $("#branch").textContent = "Game data: " + D.branch + " branch";
 { const m = location.hash.match(/item=([\w-]+)/); if (m && D.items[m[1]]) { current = m[1]; trail.push(m[1]); } }
+$("#bom-clear").onclick = () => { S.bom = []; save(); render(); };
 renderTargets();
+renderBomGrid();
 render();
 </script>
 </body>
