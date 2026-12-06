@@ -112,6 +112,9 @@
   td .cell { display: flex; align-items: center; gap: 8px; }
   td.r, th.r { text-align: right; }
   tr:hover td { background: var(--hover); }
+  #view td { white-space: nowrap; }
+  .mini { display: inline-flex; align-items: center; gap: 3px; margin-right: 10px; white-space: nowrap; }
+  td .mini img { width: 22px; height: 22px; }
 
   /* Item details */
   .side { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
@@ -505,13 +508,34 @@ function render() {
       : `<div class="empty">Pick an item to produce.</div>`;
   } else {
     const rows = Object.values(plan.lines).sort((a, b) => b.count - a.count);
-    $("#view").innerHTML = `<table><thead><tr><th>Product</th><th class="r">Amount</th><th>Buildings</th><th>Recipe</th><th class="r">MW</th></tr></thead><tbody>
+    const rawRows = Object.entries(plan.raw).sort((a, b) => b[1].rate - a[1].rate);
+    // Stacks and containers are for the total amount; in per-minute mode, for one hour of output.
+    const stored = rate => rate * (S.mode === "total" ? S.minutes : 60);
+    const storeCells = (id, rate) => {
+      const v = stored(rate);
+      const box = (st, n) => `<span class="mini" title="${esc(st.n)}"><img src="${icon(st.i)}" alt="${esc(st.n)}"><b>${fmt(n)}</b></span>`;
+      if (item(id).f) return `<td class="r num muted">—</td><td class="num">${D.storage.filter(st => st.m3).map(st => box(st, Math.ceil(v / st.m3))).join("")}</td>`;
+      const n = stackCount(id, v);
+      return `<td class="r num">${fmt(n)} <span class="muted">× ${fmt(item(id).s || 1)}</span></td>
+        <td class="num">${D.storage.filter(st => st.slots).map(st => box(st, Math.ceil(n / st.slots))).join("")}</td>`;
+    };
+    const per = S.mode === "total" ? "" : " (1 h)";
+    $("#view").innerHTML = `<div style="overflow-x:auto"><table><thead><tr><th>Product</th><th class="r">Amount</th>
+      <th class="r">Stacks${per}</th><th title="Storage Container (24 slots) · Industrial Storage Container (48 slots) · fluids: Fluid Buffer (400 m³) · Industrial Fluid Buffer (2,400 m³)">Containers${per} <span class="muted" style="font-weight:400">24 / 48 slots</span></th><th>Buildings</th><th>Recipe</th><th class="r">MW</th></tr></thead><tbody>
       ${rows.map(x => `<tr>
         <td><a class="cell" href="#item=${x.id}"><img src="${icon(item(x.id).i)}" alt=""><b>${esc(item(x.id).n)}</b></a></td>
         <td class="r num">${qty(x.id, x.rate)}</td>
+        ${storeCells(x.id, x.rate)}
         <td>${machines(x.b, x.count)}</td>
         <td class="muted" style="font-size:13px">${esc(D.recipes[x.rid].n)}</td>
-        <td class="r num">${fmt(x.power)}</td></tr>`).join("")}</tbody></table>`;
+        <td class="r num">${fmt(x.power)}</td></tr>`).join("")}
+      ${rawRows.map(([id, x]) => `<tr>
+        <td><a class="cell" href="#item=${id}"><img src="${icon(item(id).i)}" alt=""><b>${esc(item(id).n)}</b> <span class="tag raw">raw</span></a></td>
+        <td class="r num">${qty(id, x.rate)}</td>
+        ${storeCells(id, x.rate)}
+        <td>${machines(x.b, x.count || null)}</td>
+        <td class="muted" style="font-size:13px">${x.loop ? "recipe loop" : "extraction"}</td>
+        <td class="r num">${x.b && x.count ? fmt(x.count * powerOf(x.b)) : ""}</td></tr>`).join("")}</tbody></table></div>`;
   }
   renderBom();
   renderFiche();
